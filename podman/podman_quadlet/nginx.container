@@ -1,0 +1,20 @@
+[Unit]
+Description=Nginx Quadlet
+
+[Container]
+Image=docker.io/ttool/nginx:latest
+ContainerName=nginx
+Volume=${HOME}/podman-quadlets/nginx:/etc/nginx/http.d
+Volume=/etc/localtime:/etc/localtime:ro
+# Need Run with root: echo "net.ipv4.ip_unprivileged_port_start = 443" >> /etc/sysctl.conf
+Network=host
+
+[Service]
+ExecStartPre=/usr/bin/mkdir -p ${HOME}/podman-quadlets/nginx
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=600
+TimeoutStopSec=70
+
+[Install]
+WantedBy=multi-user.target default.target
