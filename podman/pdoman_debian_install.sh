@@ -4,7 +4,7 @@ export DEBIAN_FRONTEND=noninteractive
 
 # 安装 Podman
 apt-get update
-apt-get install -y --no-install-recommends podman uidmap
+apt-get install -y --no-install-recommends podman uidmap passt fuse-overlayfs
 
 # 配置镜像仓库
 mkdir -p /etc/containers
