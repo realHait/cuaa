@@ -1,0 +1,19 @@
+FROM alpine:latest
+
+RUN mkdir -m 750 -p /smbd /smbd/conf /smbd/cloud /smbd/tm; \
+    apk update;
+    apk upgrade;\
+    apk add -u --no-cache tzdata samba-server samba-common-tools; \
+    adduser -HDs /bin/false cloud; \
+    mv /etc/passwd /etc/group /smbd/conf/; \
+    ln -sf /smbd/conf/passwd /etc/; \
+    ln -sf /smbd/conf/group /etc/; \
+    mv /var/lib/samba/private /smbd/conf/; \
+    ln -sf /smbd/conf/private /var/lib/samba/; \
+    echo "'pdbedit -L' show users" > /root/README; \
+    echo "'smbpasswd -a cloud' set user 'cloud' password" >> /root/README; \
+    echo 'Info: Linux client with password eg: "mount -t cifs //SAMBA/SHARE /MOUNT -o username=xx,password=xx,uid=USER,gid=USER"' >> /root/README; \
+    echo 'Info: Linux client with cred eg: mount -t cifs -o "rw,credentials=/works/smb.cred,uid=work,gid=work,file_mode=0644,dir_mode=0755" //SAMBA/SHARE /MOUNT' >> /root/README
+
+COPY conf/smb.conf /smbd/conf/smb.conf
+CMD ["/usr/sbin/smbd", "-F", "--no-process-group", "-s", "/smbd/conf/smb.conf"]
