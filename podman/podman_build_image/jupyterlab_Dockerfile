@@ -1,0 +1,39 @@
+FROM docker.io/ttool/python:latest
+
+ARG DEBIAN_FRONTEND=noninteractive
+ENV HOST=jupyterlab \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends git zsh vim curl bash-completion starship; \
+    apt-get clean; \
+    rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*; \
+    useradd -m -s /bin/bash jupyter; \
+    chown -R jupyter:jupyter /usr/local/python
+
+USER jupyter
+WORKDIR /home/jupyter
+
+RUN set -eux; \
+    python3 -m pip install --upgrade pip; \
+    python3 -m pip install jupyterlab ipywidgets jupyterlab-language-pack-zh-CN; \
+    find /usr/local/python -depth \
+        \( -type d \( -name test -o -name tests -o -name idle_test -o -name __pycache__ -o -name .pytest_cache -o -name .mypy_cache -o -name .ruff_cache -o -name .tox -o -name .nox \) \
+        -o -type f \( -name '*.pyc' -o -name '*.pyo' -o -name '*.so.debug' -o -name '*.whl' -o -name '.DS_Store' -o -name 'Thumbs.db' \) \) \
+        -exec rm -rf '{}' +; \
+    mkdir -p .jupyter; \
+    printf '%s\n' \
+        'c.ServerApp.root_dir = "/home/jupyter"' \
+        'c.ServerApp.ip = "0.0.0.0"' \
+        'c.ServerApp.port = 8988' \
+        'c.ServerApp.port_retries = 50' \
+        'c.ServerApp.open_browser = False' \
+        'c.ServerApp.allow_remote_access = True' \
+        > .jupyter/jupyter_lab_config.py; \
+    echo 'eval "$(starship init bash)"' >> .bashrc
+
+EXPOSE 8988
+CMD ["jupyter", "lab"]
