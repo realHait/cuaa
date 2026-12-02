@@ -1,0 +1,18 @@
+[Unit]
+Description=AdGuardHome Quadlet
+
+[Container]
+Image=docker.io/ttool/adguardhome:latest
+ContainerName=adguardhome
+PublishPort=3003:3000/tcp
+PublishPort=10443:443/tcp
+Volume=${HOME}/podman-quadlets/adguardhome:/opt/AdGuardHome/work
+Volume=/etc/localtime:/etc/localtime:ro
+
+[Service]
+ExecStartPre=/usr/bin/mkdir -p ${HOME}/podman-quadlets/adguardhome
+Restart=on-failure
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target default.target
