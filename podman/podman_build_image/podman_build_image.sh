@@ -1,9 +1,8 @@
-
 #!/usr/bin/env bash
 set -uo pipefail
 
 PREFIX="docker.io/ttool"
-IMGS=(adguardhome jellyfin jupyterlab nginx openvpnas python qbittorrent samba runner-alpine runner-debian)
+IMGS=(adguardhome jellyfin jupyterlab nginx openvpnas python qbittorrent samba)
 
 case "${1:-}" in
     all) SELECTED=("${IMGS[@]}") ;;
