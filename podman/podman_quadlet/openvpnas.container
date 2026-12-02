@@ -1,6 +1,5 @@
-
 [Unit]
-Description=OpenVPN AS Quadlet
+Description=Rootful OpenVPN, rootless is invalid, need chang opvn file IP or Port
 Wants=network-online.target
 After=network-online.target
 
