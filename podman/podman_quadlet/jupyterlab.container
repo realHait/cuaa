@@ -1,0 +1,19 @@
+[Unit]
+Description=JupyterLab Quadlet
+
+[Container]
+Image=docker.io/ttool/jupyterlab:latest
+ContainerName=jupyterlab
+PublishPort=8988:8988/tcp
+Volume=jupyterlab:/home/jupyter/work
+Volume=/etc/localtime:/etc/localtime:ro
+PodmanArgs="--userns=keep-id"
+
+[Service]
+ExecStartPre=/usr/bin/mkdir -p ${HOME}/podman-quadlets/jupyterlab
+ExecStartPre=/usr/bin/podman volume create --ignore -o "o=bind" -o device=${HOME}/podman-quadlets/jupyterlab jupyterlab
+Restart=on-failure
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target default.target
