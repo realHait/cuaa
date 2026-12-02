@@ -1,0 +1,38 @@
+FROM alpine:latest
+
+RUN apk add --no-cache \
+    ca-certificates \
+    nginx \
+    nginx-mod-http-headers-more \
+    nginx-mod-http-image-filter \
+    nginx-mod-http-js \
+    nginx-mod-http-lua \
+    nginx-mod-http-set-misc \
+    nginx-mod-http-untar \
+    nginx-mod-http-upload \
+    nginx-mod-http-zip \
+    nginx-mod-http-brotli \
+    nginx-mod-http-zstd \
+    nginx-mod-http-geoip2 \
+    nginx-mod-http-auth-jwt \
+    nginx-mod-http-cache-purge \
+    nginx-mod-http-echo \
+    nginx-mod-http-fancyindex \
+    nginx-mod-http-vts \
+    nginx-mod-rtmp \
+    nginx-mod-stream \
+    nginx-mod-stream-js \
+    && mkdir -p \
+       /run/nginx \
+       /var/log/nginx/ \
+       /var/cache/nginx/tmp/client_body \
+       /var/cache/nginx/tmp/proxy \
+    && chown -R nginx:nginx \
+       /var/cache/nginx \
+       /var/log/nginx
+
+COPY conf/nginx.conf /etc/nginx/nginx.conf
+
+STOPSIGNAL SIGQUIT
+
+CMD ["nginx", "-g", "daemon off;"]
