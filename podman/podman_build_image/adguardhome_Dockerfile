@@ -1,0 +1,11 @@
+FROM alpine:latest
+
+ARG TARGETARCH
+ENV TZ=Asia/Shanghai
+
+RUN apk add --no-cache wget tzdata \
+    && case "$TARGETARCH" in amd64|arm64) ARCH=$TARGETARCH ;; arm) ARCH=armv7 ;; *) exit 1 ;; esac \
+    && mkdir -p /opt/AdGuardHome/work \
+    && wget -qO- "https://static.adguard.com/adguardhome/release/AdGuardHome_linux_${ARCH}.tar.gz" | tar -xz -C /opt
+
+CMD ["/bin/sh", "-c", "exec /opt/AdGuardHome/AdGuardHome --no-check-update -c /opt/AdGuardHome/work/AdGuardHome.yaml -h 0.0.0.0 -w /opt/AdGuardHome/work > /opt/adguardhome.log 2>&1"]
