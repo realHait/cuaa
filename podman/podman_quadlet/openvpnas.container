@@ -1,0 +1,34 @@
+
+[Unit]
+Description=OpenVPN AS Quadlet
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image=docker.io/ttool/openvpnas:latest
+ContainerName=openvpnas
+
+PublishPort=1943:943/tcp
+PublishPort=11945:1194/tcp
+PublishPort=11945:1194/udp
+
+Volume=openvpnas:/usr/local/openvpn_as/etc
+Volume=/etc/localtime:/etc/localtime:ro
+
+AddDevice=/dev/net/tun
+AddCapability=NET_ADMIN
+
+[Service]
+# Automatically create persistent directory
+ExecStartPre=/usr/bin/mkdir -p %h/podman-quadlets/openvpnas
+
+# Automatically create bind volume
+ExecStartPre=/usr/bin/podman volume create --ignore --opt type=none --opt o=bind --opt device=%h/podman-quadlets/openvpnas openvpnas
+
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=600
+TimeoutStopSec=70
+
+[Install]
+WantedBy=default.target
