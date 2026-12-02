@@ -1,0 +1,20 @@
+[Unit]
+Description=Samba Server Quadlet
+
+[Container]
+Image=docker.io/ttool/samba:latest
+ContainerName=samba
+PublishPort=445:445/tcp
+Volume=samba:/smbd
+Volume=/etc/localtime:/etc/localtime:ro
+
+[Service]
+ExecStartPre=/usr/bin/mkdir -p ${HOME}/podman-quadlets/samba
+ExecStartPre=/usr/bin/podman volume create --ignore -o "o=bind" -o device=${HOME}/podman-quadlets/samba samba
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=600
+TimeoutStopSec=70
+
+[Install]
+WantedBy=multi-user.target default.target
