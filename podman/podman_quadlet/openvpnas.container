@@ -5,7 +5,12 @@ After=network-online.target
 
 [Container]
 Image=docker.io/ttool/openvpnas:latest
+
 ContainerName=openvpnas
+
+# Important: Container inner forward default is 0, set 1 to work
+# Eg: "apt-get install -y procps" install sysctl, then run "sysctl net.ipv4.ip_forward" get value
+Sysctl=net.ipv4.ip_forward=1
 
 PublishPort=1943:943/tcp
 PublishPort=11945:1194/tcp
