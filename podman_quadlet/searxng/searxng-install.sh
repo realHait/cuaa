@@ -1,19 +1,39 @@
+
 #!/usr/bin/env bash
 set -Eeuo pipefail
 umask 077
 
-SRC="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-BASE="$HOME/podman-quadlets/searxng"
+ROOT="$HOME/podman-quadlets"
+
+BASE="$ROOT/searxng"
 CFG="$BASE/config"
 DATA="$BASE/data"
+
+CADDY_BASE="$ROOT/searxng-caddy"
+CADDY="$CADDY_BASE/config"
+CADDY_DATA="$CADDY_BASE/data"
+
+CF_BASE="$ROOT/searxng-cloudflared"
+CF="$CF_BASE/config"
+
+STAGE="$ROOT/.staging"
 QUAD="$HOME/.config/containers/systemd"
 
 SETTINGS="$CFG/settings.yml"
-CADDY="$CFG/caddy"
-CF="$CFG/cloudflared"
 
-SERVICES=(searxng searxng-valkey searxng-caddy searxng-cloudflared)
-START_ORDER=(searxng-valkey searxng searxng-caddy searxng-cloudflared)
+SERVICES=(
+    searxng
+    searxng-valkey
+    searxng-caddy
+    searxng-cloudflared
+)
+
+START_ORDER=(
+    searxng-valkey
+    searxng
+    searxng-caddy
+    searxng-cloudflared
+)
 
 BACKUP=""
 COMMITTED=0
@@ -28,21 +48,30 @@ die()  { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
 
 [[ $EUID -ne 0 ]] || die "请使用普通用户运行。"
 
-for cmd in podman systemctl loginctl openssl awk sed grep head install; do
-    command -v "$cmd" >/dev/null || die "缺少依赖：$cmd"
+for cmd in \
+    podman systemctl loginctl openssl \
+    awk sed grep head install cp mv \
+    mkdir chmod rm sleep stat
+do
+    command -v "$cmd" >/dev/null ||
+        die "缺少依赖：$cmd"
 done
 
-podman info >/dev/null 2>&1 || die "Rootless Podman 不可用。"
+podman info >/dev/null 2>&1 ||
+    die "Rootless Podman 不可用。"
+
 systemctl --user show-environment >/dev/null 2>&1 ||
     die "用户 systemd 不可用。"
 
 for service in "${SERVICES[@]}"; do
-    [[ -f "$SRC/$service.container" ]] ||
-        die "缺少 $service.container"
+    [[ -f "$PWD/$service.container" ]] ||
+        die "当前目录缺少 $service.container"
 done
 
-mkdir -p "$CFG" "$DATA/valkey" "$DATA/caddy" "$CADDY" "$CF" "$QUAD"
-chmod 700 "$CFG" "$CADDY" "$CF"
+# 仅创建非挂载暂存目录及 Quadlet 目录。
+# 所有容器挂载目录均由 ExecStartPre 创建。
+mkdir -p "$STAGE" "$QUAD"
+chmod 700 "$STAGE"
 
 loginctl enable-linger "$(id -un)"
 
@@ -60,24 +89,27 @@ echo
 read -rp "Select mode [0]: " MODE
 MODE="${MODE:-0}"
 
-[[ "$MODE" =~ ^[0-3]$ ]] || die "无效部署模式。"
+[[ "$MODE" =~ ^[0-3]$ ]] ||
+    die "无效部署模式。"
 
 URL="http://127.0.0.1:$(( MODE >= 2 ? 8081 : 8080 ))"
 
-BACKUP="$(mktemp -d "$BASE/.backup.XXXXXX")"
+BACKUP="$(mktemp -d "$ROOT/.backup.XXXXXX")"
 
 backup_file() {
-    local file="$1" name="$2"
+    local file="$1"
+    local name="$2"
 
-    [[ -f "$file" ]] || return 0
-
-    mkdir -p "$BACKUP/$(dirname "$name")"
-    cp -a "$file" "$BACKUP/$name"
-    touch "$BACKUP/$name.exists"
+    if [[ -f "$file" ]]; then
+        mkdir -p "$BACKUP/$(dirname "$name")"
+        cp -a "$file" "$BACKUP/$name"
+        touch "$BACKUP/$name.exists"
+    fi
 }
 
 restore_file() {
-    local file="$1" name="$2"
+    local file="$1"
+    local name="$2"
 
     if [[ -f "$BACKUP/$name.exists" ]]; then
         mkdir -p "$(dirname "$file")"
@@ -95,8 +127,14 @@ backup_state() {
     backup_file "$CADDY/password" caddy/password
     backup_file "$CF/token" cloudflared/token
 
+    backup_file "$STAGE/settings.yml" stage/settings.yml
+    backup_file "$STAGE/Caddyfile" stage/Caddyfile
+    backup_file "$STAGE/password" stage/password
+    backup_file "$STAGE/token" stage/token
+
     for service in "${SERVICES[@]}"; do
-        backup_file "$QUAD/$service.container" "quadlets/$service.container"
+        backup_file "$QUAD/$service.container" \
+            "quadlets/$service.container"
 
         systemctl --user is-active --quiet "$service.service" &&
             touch "$BACKUP/active.$service" || true
@@ -106,18 +144,36 @@ backup_state() {
 restore_state() {
     local service
 
-    for file in \
-        "$SETTINGS:settings.yml" \
-        "$CADDY/Caddyfile:caddy/Caddyfile" \
-        "$CADDY/password:caddy/password" \
-        "$CF/token:cloudflared/token"; do
+    restore_file "$SETTINGS" settings.yml
+    restore_file "$CADDY/Caddyfile" caddy/Caddyfile
+    restore_file "$CADDY/password" caddy/password
+    restore_file "$CF/token" cloudflared/token
 
-        restore_file "${file%%:*}" "${file#*:}"
-    done
+    restore_file "$STAGE/settings.yml" stage/settings.yml
+    restore_file "$STAGE/Caddyfile" stage/Caddyfile
+    restore_file "$STAGE/password" stage/password
+    restore_file "$STAGE/token" stage/token
 
     for service in "${SERVICES[@]}"; do
-        restore_file "$QUAD/$service.container" "quadlets/$service.container"
+        restore_file "$QUAD/$service.container" \
+            "quadlets/$service.container"
     done
+
+    # 恢复正式配置文件的暂存副本，
+    # 确保旧服务 ExecStartPre 可以重新安装旧配置。
+    [[ -f "$SETTINGS" ]] &&
+        cp -f "$SETTINGS" "$STAGE/settings.yml"
+
+    [[ -f "$CADDY/Caddyfile" ]] &&
+        cp -f "$CADDY/Caddyfile" "$STAGE/Caddyfile"
+
+    [[ -f "$CADDY/password" ]] &&
+        cp -f "$CADDY/password" "$STAGE/password"
+
+    [[ -f "$CF/token" ]] &&
+        cp -f "$CF/token" "$STAGE/token"
+
+    chmod 600 "$STAGE"/* 2>/dev/null || true
 }
 
 rollback() {
@@ -125,6 +181,7 @@ rollback() {
     local service
 
     trap - EXIT ERR INT TERM
+
     (( COMMITTED )) && return 0
 
     echo
@@ -136,6 +193,7 @@ rollback() {
     done
 
     restore_state
+
     systemctl --user daemon-reload || true
 
     for service in "${START_ORDER[@]}"; do
@@ -146,8 +204,8 @@ rollback() {
     done
 
     rm -rf "$BACKUP"
-    info "已尝试恢复原部署状态。"
 
+    info "已尝试恢复原部署状态。"
     exit "$status"
 }
 
@@ -158,17 +216,24 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 update_settings() {
-    local secret="" tmp begin end
+    local secret=""
+    local tmp
+    local begin
+    local end
 
     if [[ -f "$SETTINGS" ]]; then
-        begin="$(grep -c '^# BEGIN SEARXNG MANAGED$' "$SETTINGS" || true)"
-        end="$(grep -c '^# END SEARXNG MANAGED$' "$SETTINGS" || true)"
+        begin="$(grep -c '^# BEGIN SEARXNG MANAGED$' \
+            "$SETTINGS" || true)"
+
+        end="$(grep -c '^# END SEARXNG MANAGED$' \
+            "$SETTINGS" || true)"
 
         (( begin == 1 && end == 1 )) ||
             die "settings.yml 管理区块缺失或重复。"
 
         secret="$(
-            sed -n 's/^[[:space:]]*secret_key:[[:space:]]*"\([^"]*\)"[[:space:]]*$/\1/p' \
+            sed -n \
+                's/^[[:space:]]*secret_key:[[:space:]]*"\([^"]*\)"[[:space:]]*$/\1/p' \
                 "$SETTINGS" | head -n 1
         )"
 
@@ -178,11 +243,13 @@ update_settings() {
             !inside && /^(use_default_settings|server|valkey):[[:space:]]*$/ {
                 exit 1
             }
-        ' "$SETTINGS" || die "管理区块外存在重复配置。"
+        ' "$SETTINGS" ||
+            die "管理区块外存在重复配置。"
     fi
 
     secret="${secret:-$(openssl rand -hex 32)}"
-    tmp="$(mktemp "$CFG/.settings.XXXXXX")"
+
+    tmp="$(mktemp "$STAGE/.settings.XXXXXX")"
 
     if [[ -f "$SETTINGS" ]]; then
         awk -v secret="$secret" -v mode="$MODE" '
@@ -194,6 +261,7 @@ update_settings() {
                 print "      - bing"
                 print "      - brave"
                 print "      - duckduckgo\n"
+
                 print "server:"
                 print "  secret_key: \"" secret "\""
                 print "  limiter: " (mode == 0 ? "false" : "true")
@@ -205,16 +273,19 @@ update_settings() {
                 skip=1
                 next
             }
+
             /^# END SEARXNG MANAGED$/ {
                 skip=0
                 print "# END SEARXNG MANAGED"
                 next
             }
+
             !skip { print }
         ' "$SETTINGS" > "$tmp"
     else
         {
             echo "# BEGIN SEARXNG MANAGED"
+
             cat <<EOF
 use_default_settings:
   engines:
@@ -229,36 +300,44 @@ server:
   image_proxy: false
 
 EOF
+
             if (( MODE >= 1 )); then
                 echo "valkey:"
                 echo "  url: valkey://valkey:6379/0"
                 echo
             fi
+
             echo "# END SEARXNG MANAGED"
         } > "$tmp"
     fi
 
     chmod 600 "$tmp"
-    mv -f "$tmp" "$SETTINGS"
+    mv -f "$tmp" "$STAGE/settings.yml"
 }
 
 update_settings
 
 configure_caddy() {
-    [[ -s "$CADDY/password" ]] ||
-        openssl rand -hex 8 > "$CADDY/password"
+    if [[ -s "$CADDY/password" ]]; then
+        PASSWORD="$(cat "$CADDY/password")"
+    elif [[ -s "$STAGE/password" ]]; then
+        PASSWORD="$(cat "$STAGE/password")"
+    else
+        PASSWORD="$(openssl rand -hex 16)"
+    fi
 
-    chmod 600 "$CADDY/password"
-    PASSWORD="$(cat "$CADDY/password")"
+    printf '%s' "$PASSWORD" > "$STAGE/password"
+    chmod 600 "$STAGE/password"
 
     HASH="$(
         podman run --rm docker.io/library/caddy:2-alpine \
             caddy hash-password --plaintext "$PASSWORD"
     )" || die "Caddy 密码生成失败。"
 
-    [[ -n "$HASH" ]] || die "Caddy bcrypt 生成结果为空。"
+    [[ -n "$HASH" ]] ||
+        die "Caddy bcrypt 生成结果为空。"
 
-    cat > "$CADDY/Caddyfile" <<EOF
+    cat > "$STAGE/Caddyfile" <<EOF
 :80 {
     encode zstd gzip
 
@@ -270,35 +349,39 @@ configure_caddy() {
 }
 EOF
 
-    chmod 600 "$CADDY/Caddyfile"
+    chmod 600 "$STAGE/Caddyfile"
 }
 
 configure_cloudflare() {
-    [[ -s "$CF/token" ]] && {
-        chmod 600 "$CF/token"
-        return
-    }
+    if [[ -s "$CF/token" ]]; then
+        cp "$CF/token" "$STAGE/token"
 
-    if [[ -n "${CLOUDFLARE_TUNNEL_TOKEN:-}" ]]; then
-        TOKEN="$CLOUDFLARE_TUNNEL_TOKEN"
+    elif [[ -n "${CLOUDFLARE_TUNNEL_TOKEN:-}" ]]; then
+        printf '%s' "$CLOUDFLARE_TUNNEL_TOKEN" \
+            > "$STAGE/token"
+
         unset CLOUDFLARE_TUNNEL_TOKEN
+
     else
         read -rsp "Cloudflare Tunnel Token: " TOKEN
         echo
+
+        [[ -n "$TOKEN" ]] ||
+            die "Token 不能为空。"
+
+        printf '%s' "$TOKEN" > "$STAGE/token"
+        unset TOKEN
     fi
 
-    [[ -n "$TOKEN" ]] || die "Token 不能为空。"
-
-    printf '%s' "$TOKEN" > "$CF/token"
-    chmod 600 "$CF/token"
-    unset TOKEN
+    chmod 600 "$STAGE/token"
 }
 
 (( MODE < 2 )) || configure_caddy
 (( MODE != 3 )) || configure_cloudflare
 
 install_quadlets() {
-    local service tmp
+    local service
+    local tmp
 
     info "停止旧服务..."
 
@@ -314,7 +397,7 @@ install_quadlets() {
     done
 
     for ((i=0; i<=MODE; i++)); do
-        install -m 644 "$SRC/${SERVICES[i]}.container" "$QUAD/"
+        install -m 644 "$PWD/${SERVICES[i]}.container" "$QUAD/"
     done
 
     if (( MODE >= 1 )); then
@@ -343,6 +426,7 @@ wait_service() {
     for ((i=0; i<30; i++)); do
         systemctl --user is-active --quiet "$service.service" &&
             return 0
+
         sleep 2
     done
 
@@ -354,9 +438,11 @@ start_service() {
     local service="$1"
 
     info "启动 $service"
+
     systemctl --user start "$service.service"
 
-    wait_service "$service" || die "$service 启动失败。"
+    wait_service "$service" ||
+        die "$service 启动失败。"
 }
 
 start_services() {
@@ -364,10 +450,17 @@ start_services() {
 
     for service in "${START_ORDER[@]}"; do
         case "$service" in
-            searxng-valkey) (( MODE >= 1 )) || continue ;;
-            searxng) ;;
-            searxng-caddy) (( MODE >= 2 )) || continue ;;
-            searxng-cloudflared) (( MODE == 3 )) || continue ;;
+            searxng-valkey)
+                (( MODE >= 1 )) || continue
+                ;;
+            searxng)
+                ;;
+            searxng-caddy)
+                (( MODE >= 2 )) || continue
+                ;;
+            searxng-cloudflared)
+                (( MODE == 3 )) || continue
+                ;;
         esac
 
         start_service "$service"
@@ -400,6 +493,9 @@ fi
 echo
 echo "Config:   $CFG"
 echo "Data:     $DATA"
+echo "Caddy:    $CADDY_BASE"
+echo "Cloudflared: $CF_BASE"
+echo "Staging:  $STAGE"
 echo "Quadlets: $QUAD"
 
 echo
@@ -414,6 +510,7 @@ done
 echo
 echo "Podman containers:"
 podman ps
+
 echo
 echo "Management commands:"
 echo "  systemctl --user daemon-reload"
