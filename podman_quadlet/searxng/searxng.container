@@ -8,6 +8,7 @@ ContainerName=searxng
 Image=docker.io/searxng/searxng:latest
 Network=searxng
 DNS=1.1.1.1
+DNS=1.0.0.1
 
 PublishPort=127.0.0.1:8080:8080
 
@@ -18,9 +19,9 @@ Environment=FORCE_OWNERSHIP=true
 AutoUpdate=registry
 
 [Service]
-ExecStartPre=/usr/bin/mkdir -p %h/podman-quadlets/searxng/config
-ExecStartPre=/usr/bin/mkdir -p %h/podman-quadlets/searxng/data
-ExecStartPre=/usr/bin/install -m 0600 %h/podman-quadlets/.staging/settings.yml %h/podman-quadlets/searxng/config/settings.yml
+ExecStartPre=/usr/bin/podman unshare /usr/bin/mkdir -p %h/podman-quadlets/searxng/config
+ExecStartPre=/usr/bin/podman unshare /usr/bin/mkdir -p %h/podman-quadlets/searxng/data
+ExecStartPre=/usr/bin/podman unshare /usr/bin/install -m 0600 %h/podman-quadlets/.staging/settings.yml %h/podman-quadlets/searxng/config/settings.yml
 
 Restart=on-failure
 RestartSec=5
