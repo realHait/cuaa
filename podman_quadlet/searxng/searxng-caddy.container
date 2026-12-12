@@ -1,16 +1,12 @@
-
 [Unit]
 Description=Caddy Reverse Proxy for SearXNG
-Requires=searxng.service searxng-valkey.service
-After=searxng.service searxng-valkey.service
+Requires=searxng.service
+After=searxng.service
 
 [Container]
 ContainerName=searxng-caddy
 Image=docker.io/library/caddy:2-alpine
 Network=searxng
-
-# 容器内部 root 映射到宿主机 rootless 用户
-# 不改变默认 rootless 用户命名空间映射
 User=0:0
 
 PublishPort=127.0.0.1:8081:80
@@ -21,7 +17,6 @@ Volume=%h/podman-quadlets/searxng-caddy/data:/data:Z
 [Service]
 ExecStartPre=/usr/bin/mkdir -p %h/podman-quadlets/searxng-caddy/config
 ExecStartPre=/usr/bin/mkdir -p %h/podman-quadlets/searxng-caddy/data
-
 ExecStartPre=/usr/bin/chmod 0700 %h/podman-quadlets/searxng-caddy/data
 
 ExecStartPre=/usr/bin/install -m 0600 %h/podman-quadlets/.staging/Caddyfile %h/podman-quadlets/searxng-caddy/config/Caddyfile
