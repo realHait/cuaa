@@ -1,0 +1,23 @@
+[Unit]
+Description=Caddy Reverse Proxy for SearXNG
+Requires=searxng.service searxng-valkey.service
+After=searxng.service searxng-valkey.service
+
+[Container]
+ContainerName=searxng-caddy
+Image=docker.io/library/caddy:2-alpine
+Network=searxng
+PublishPort=127.0.0.1:8081:80
+Volume=%h/podman-quadlets/searxng/config/caddy/Caddyfile:/etc/caddy/Caddyfile:ro,Z
+Volume=%h/podman-quadlets/searxng/data/caddy:/data:Z
+
+[Service]
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=120
+TimeoutStopSec=30
+MemoryMax=128M
+CPUQuota=50%
+
+[Install]
+WantedBy=default.target
