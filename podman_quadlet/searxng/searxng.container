@@ -1,0 +1,25 @@
+[Unit]
+Description=SearXNG Search Engine
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+ContainerName=searxng
+Image=docker.io/searxng/searxng:latest
+Network=searxng
+PublishPort=127.0.0.1:8080:8080
+Volume=%h/podman-quadlets/searxng/config:/etc/searxng:Z
+Volume=%h/podman-quadlets/searxng/data:/var/cache/searxng:Z
+Environment=FORCE_OWNERSHIP=true
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=600
+TimeoutStopSec=70
+MemoryMax=1G
+CPUQuota=150%
+
+[Install]
+WantedBy=default.target
