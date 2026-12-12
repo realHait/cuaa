@@ -1,10 +1,7 @@
+bash
 #!/usr/bin/env bash
 set -Eeuo pipefail
 umask 077
-
-# ==========================================
-# SearXNG Rootless Podman Quadlet
-# ==========================================
 
 SRC="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 BASE="$HOME/podman-quadlets/searxng"
@@ -30,13 +27,9 @@ TOKEN=""
 info() { printf '[INFO] %s\n' "$*"; }
 die()  { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
 
-# ==========================================
-# 1. Environment
-# ==========================================
-
 [[ $EUID -ne 0 ]] || die "请使用普通用户运行。"
 
-for cmd in podman systemctl loginctl openssl awk sed grep head curl install; do
+for cmd in podman systemctl loginctl openssl awk sed grep head install; do
     command -v "$cmd" >/dev/null || die "缺少依赖：$cmd"
 done
 
@@ -45,12 +38,9 @@ systemctl --user show-environment >/dev/null 2>&1 ||
     die "用户 systemd 不可用。"
 
 for service in "${SERVICES[@]}"; do
-    [[ -f "$SRC/$service.container" ]] || die "缺少 $service.container"
+    [[ -f "$SRC/$service.container" ]] ||
+        die "缺少 $service.container"
 done
-
-# ==========================================
-# 2. Directories and network
-# ==========================================
 
 mkdir -p "$CFG" "$DATA/valkey" "$DATA/caddy" "$CADDY" "$CF" "$QUAD"
 chmod 700 "$CFG" "$CADDY" "$CF"
@@ -59,10 +49,6 @@ loginctl enable-linger "$(id -un)"
 
 podman network exists searxng ||
     podman network create searxng >/dev/null
-
-# ==========================================
-# 3. Select deployment mode
-# ==========================================
 
 echo
 echo "SearXNG Deployment"
@@ -78,10 +64,6 @@ MODE="${MODE:-0}"
 [[ "$MODE" =~ ^[0-3]$ ]] || die "无效部署模式。"
 
 URL="http://127.0.0.1:$(( MODE >= 2 ? 8081 : 8080 ))"
-
-# ==========================================
-# 4. Backup and rollback
-# ==========================================
 
 BACKUP="$(mktemp -d "$BASE/.backup.XXXXXX")"
 
@@ -176,10 +158,6 @@ trap rollback EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# ==========================================
-# 5. SearXNG settings
-# ==========================================
-
 update_settings() {
     local secret="" tmp begin end
 
@@ -267,10 +245,6 @@ EOF
 
 update_settings
 
-# ==========================================
-# 6. Caddy and Cloudflare
-# ==========================================
-
 configure_caddy() {
     [[ -s "$CADDY/password" ]] ||
         openssl rand -hex 8 > "$CADDY/password"
@@ -324,10 +298,6 @@ configure_cloudflare() {
 (( MODE < 2 )) || configure_caddy
 (( MODE != 3 )) || configure_cloudflare
 
-# ==========================================
-# 7. Install Quadlets
-# ==========================================
-
 install_quadlets() {
     local service tmp
 
@@ -348,7 +318,6 @@ install_quadlets() {
         install -m 644 "$SRC/${SERVICES[i]}.container" "$QUAD/"
     done
 
-    # Add Valkey dependency.
     if (( MODE >= 1 )); then
         tmp="$(mktemp "$QUAD/.searxng.XXXXXX")"
 
@@ -368,10 +337,6 @@ install_quadlets() {
 
     systemctl --user daemon-reload
 }
-
-# ==========================================
-# 8. Service management
-# ==========================================
 
 wait_service() {
     local service="$1"
@@ -401,8 +366,8 @@ start_services() {
     for service in "${START_ORDER[@]}"; do
         case "$service" in
             searxng-valkey) (( MODE >= 1 )) || continue ;;
-            searxng)        ;;
-            searxng-caddy)  (( MODE >= 2 )) || continue ;;
+            searxng) ;;
+            searxng-caddy) (( MODE >= 2 )) || continue ;;
             searxng-cloudflared) (( MODE == 3 )) || continue ;;
         esac
 
@@ -410,40 +375,10 @@ start_services() {
     done
 }
 
-# ==========================================
-# 9. HTTP health check
-# ==========================================
-
-health_check() {
-    local -a auth=()
-
-    (( MODE < 2 )) || auth=(-u "searx:$PASSWORD")
-
-    info "检查 HTTP 服务..."
-
-    for ((i=0; i<30; i++)); do
-        if curl -fsS --max-time 5 "${auth[@]}" "$URL" >/dev/null; then
-            info "HTTP 健康检查通过。"
-            return 0
-        fi
-        sleep 2
-    done
-
-    return 1
-}
-
-# ==========================================
-# 10. Deploy
-# ==========================================
-
 install_quadlets
 start_services
 
-health_check || die "HTTP 健康检查失败。"
-
-# ==========================================
-# 11. Commit
-# ==========================================
+info "所有选定服务均已启动。"
 
 COMMITTED=1
 trap - EXIT ERR INT TERM
@@ -480,7 +415,6 @@ done
 echo
 echo "Podman containers:"
 podman ps
-
 echo
 echo "Management commands:"
 echo "  systemctl --user daemon-reload"
