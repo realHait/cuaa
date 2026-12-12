@@ -6,6 +6,7 @@ ContainerName=searxng-valkey
 Image=docker.io/valkey/valkey:9-alpine
 Network=searxng
 NetworkAlias=valkey
+
 Exec=valkey-server --maxmemory 320mb --maxmemory-policy allkeys-lru --appendonly no --save ""
 
 [Service]
