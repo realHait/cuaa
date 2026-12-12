@@ -1,4 +1,3 @@
-
 [Unit]
 Description=Cloudflare Tunnel for SearXNG
 Requires=searxng-caddy.service
@@ -8,8 +7,6 @@ After=searxng-caddy.service
 ContainerName=searxng-cloudflared
 Image=docker.io/cloudflare/cloudflared:latest
 Network=searxng
-
-# 容器内部 root 使用 rootless 默认映射
 User=0:0
 
 Volume=%h/podman-quadlets/searxng-cloudflared/config/token:/etc/cloudflared/token:ro,Z
@@ -18,9 +15,7 @@ Exec=tunnel --no-autoupdate run --token-file /etc/cloudflared/token
 
 [Service]
 ExecStartPre=/usr/bin/mkdir -p %h/podman-quadlets/searxng-cloudflared/config
-
 ExecStartPre=/usr/bin/chmod 0700 %h/podman-quadlets/searxng-cloudflared/config
-
 ExecStartPre=/usr/bin/install -m 0400 %h/podman-quadlets/.staging/token %h/podman-quadlets/searxng-cloudflared/config/token
 
 Restart=on-failure
