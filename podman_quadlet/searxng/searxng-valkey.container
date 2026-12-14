@@ -4,7 +4,8 @@ Description=Valkey for SearXNG
 [Container]
 ContainerName=searxng-valkey
 Image=docker.io/valkey/valkey:9-alpine
-Network=searxng
+
+Network=app-searxng
 NetworkAlias=valkey
 
 Exec=valkey-server --maxmemory 320mb --maxmemory-policy allkeys-lru --appendonly no --save ""
@@ -20,6 +21,7 @@ Restart=on-failure
 RestartSec=5
 TimeoutStartSec=120
 TimeoutStopSec=30
+
 MemoryMax=400M
 CPUQuota=50%
 
