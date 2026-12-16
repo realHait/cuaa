@@ -221,7 +221,7 @@ wait_http() {
         code="$(curl -sS -o /dev/null -w '%{http_code}' \
             --connect-timeout 3 --max-time 5 "$URL/" 2>/dev/null)" || code=000
 
-        [[ "$code" =~ ^(200|204|301|302|307|308)$ ]] && {
+        [[ "$code" =~ ^(200|204|301|302|307|308|429)$ ]] && {
             info "HTTP 检查通过。"
             return 0
         }
