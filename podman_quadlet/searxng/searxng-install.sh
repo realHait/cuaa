@@ -8,7 +8,7 @@ STAGE="$BASE/.staging"
 CFG="$BASE/searxng/config"
 QUAD="$HOME/.config/containers/systemd"
 SETTINGS="$CFG/settings.yml"
-NETWORK="app-searxng"
+NETWORK="gateway-backend"
 
 SERVICES=(searxng searxng-valkey)
 START_ORDER=(searxng-valkey searxng)
@@ -227,7 +227,6 @@ EOF
     mv -f "$tmp" "$STAGE/settings.yml"
     rm -f "$src"
 
-    # Only update the active configuration during deployment.
     podman unshare install -m 0600 "$STAGE/settings.yml" "$SETTINGS"
 
     info "settings.yml 已更新。"
@@ -259,7 +258,7 @@ EOF
 [Container]
 ContainerName=searxng
 Image=docker.io/searxng/searxng:latest
-Network=app-searxng
+Network=gateway-backend
 NetworkAlias=searxng
 
 DNS=1.1.1.1
@@ -300,7 +299,7 @@ Description=Valkey for SearXNG
 [Container]
 ContainerName=searxng-valkey
 Image=docker.io/valkey/valkey:9-alpine
-Network=app-searxng
+Network=gateway-backend
 NetworkAlias=valkey
 
 Exec=valkey-server --maxmemory 320mb --maxmemory-policy allkeys-lru --appendonly no --save ""
