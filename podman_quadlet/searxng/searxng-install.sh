@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 set -Eeuo pipefail
 umask 077
@@ -52,17 +51,8 @@ update_settings() {
     if [[ -f "$SETTINGS" ]]; then
         podman unshare cp "$SETTINGS" "$src" || die "无法读取 settings.yml"
 
-        awk '
-            /^# BEGIN SEARXNG MANAGED$/ { begin++; if (inside) bad=1; inside=1; next }
-            /^# END SEARXNG MANAGED$/ { end++; if (!inside) bad=1; inside=0; next }
-            !inside && /^(use_default_settings|server|valkey):[[:space:]]*$/ { bad=1 }
-            END { if (begin != 1 || end != 1 || inside || bad) exit 1 }
-        ' "$src" || die "settings.yml 管理区块异常。"
-
         secret="$(awk '
-            /^# BEGIN SEARXNG MANAGED$/ { inside=1; next }
-            /^# END SEARXNG MANAGED$/ { inside=0; next }
-            inside && /^[[:space:]]*secret_key:[[:space:]]*"/ {
+            /^[[:space:]]*secret_key:[[:space:]]*"/ {
                 sub(/^[^"]*"/, "")
                 sub(/".*$/, "")
                 print
@@ -73,43 +63,103 @@ update_settings() {
 
     secret="${secret:-$(openssl rand -hex 32)}"
 
-    if [[ -f "$src" ]]; then
-        awk -v secret="$secret" -v mode="$MODE" '
-            /^# BEGIN SEARXNG MANAGED$/ {
-                print "# BEGIN SEARXNG MANAGED"
-                print "use_default_settings:\n  engines:\n    keep_only:\n      - bing\n      - brave\n      - duckduckgo\n"
-                print "server:\n  secret_key: \"" secret "\""
-                print "  limiter: " (mode == 1 ? "false" : "true")
-                print "  image_proxy: false\n"
-                if (mode == 2) print "valkey:\n  url: valkey://valkey:6379/0\n"
-                skip=1
-                next
-            }
-            /^# END SEARXNG MANAGED$/ { skip=0; print; next }
-            !skip { print }
-        ' "$src" > "$tmp"
-    else
-        {
-            cat <<EOF
-# BEGIN SEARXNG MANAGED
-use_default_settings:
-  engines:
-    keep_only:
-      - bing
-      - brave
-      - duckduckgo
+    cat > "$tmp" <<EOF
+use_default_settings: true
 
 server:
   secret_key: "$secret"
   limiter: $([[ "$MODE" == 1 ]] && echo false || echo true)
-  image_proxy: false
+  image_proxy: true
+  public_instance: false
 
+general:
+  instance_name: "SearXNG Search"
+  enable_metrics: false
+
+search:
+  safe_search: 1
+  autocomplete: "duckduckgo"
+  languages:
+    - all
+    - zh-CN
+    - en
+  formats:
+    - html
+    - json
+
+ui:
+  static_use_hash: true
+  default_locale: "zh-Hans-CN"
+  infinite_scroll: true
+  default_theme: simple
+
+engines:
+  - name: bing
+    disabled: false
+    timeout: 5.0
+    weight: 1.3
+
+  - name: duckduckgo
+    disabled: false
+    timeout: 5.0
+    weight: 1.2
+
+  - name: brave
+    disabled: false
+    timeout: 5.0
+    weight: 1.2
+
+  - name: bing images
+    disabled: false
+    timeout: 8.0
+    weight: 1.5
+
+  - name: duckduckgo images
+    disabled: false
+    timeout: 8.0
+    weight: 1.3
+
+  - name: bing news
+    disabled: false
+    timeout: 8.0
+
+  - name: arxiv
+    disabled: false
+    timeout: 8.0
+
+  - name: crossref
+    disabled: false
+    timeout: 8.0
+
+  - name: semantic scholar
+    disabled: false
+    timeout: 8.0
+
+  - name: bilibili
+    disabled: false
+    timeout: 10.0
+    weight: 1.5
+
+  - name: bing videos
+    disabled: false
+    timeout: 8.0
+    weight: 1.5
+
+  - name: brave.videos
+    disabled: false
+    timeout: 8.0
+    weight: 1.2
+
+outgoing:
+  request_timeout: 8.0
+  max_request_timeout: 15.0
+  pool_connections: 100
+  pool_maxsize: 20
+  enable_http2: true
+$(if [[ "$ENABLE_VALKEY" == true ]]; then
+    printf '\nvalkey:\n  url: valkey://valkey:6379/0\n'
+fi)
 EOF
-            [[ "$ENABLE_VALKEY" == false ]] ||
-                printf 'valkey:\n  url: valkey://valkey:6379/0\n\n'
-            echo "# END SEARXNG MANAGED"
-        } > "$tmp"
-    fi
 
     chmod 600 "$tmp"
     podman unshare install -m 0600 "$tmp" "$SETTINGS" ||
@@ -201,10 +251,12 @@ wait_valkey() {
 
     for ((i=0; i<30; i++)); do
         reply="$(podman exec searxng-valkey valkey-cli ping 2>/dev/null || true)"
+
         [[ "$reply" == "PONG" ]] && {
             info "Valkey 已就绪。"
             return 0
         }
+
         sleep 2
     done
 
@@ -225,6 +277,7 @@ wait_http() {
             info "HTTP 检查通过。"
             return 0
         }
+
         sleep 2
     done
 
@@ -232,12 +285,12 @@ wait_http() {
     return 1
 }
 
-systemctl --user stop searxng.service >/dev/null 2>&1 || true
-systemctl --user stop searxng-valkey.service >/dev/null 2>&1 || true
+for s in searxng searxng-valkey; do
+    systemctl --user stop "$s.service" >/dev/null 2>&1 || true
+done
 
 update_settings
 generate_quadlets
-
 systemctl --user daemon-reload
 
 if [[ "$ENABLE_VALKEY" == true ]]; then
@@ -251,7 +304,6 @@ fi
 info "启动 SearXNG..."
 systemctl --user start searxng.service ||
     die "SearXNG 启动失败。"
-
 wait_http || die "SearXNG HTTP 检查失败。"
 
 printf '\nSearXNG deployment completed\n'
