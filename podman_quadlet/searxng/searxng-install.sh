@@ -104,11 +104,6 @@ engines:
     timeout: 5.0
     weight: 1.2
 
-  - name: brave
-    disabled: false
-    timeout: 5.0
-    weight: 1.2
-
   - name: bing images
     disabled: false
     timeout: 8.0
@@ -144,11 +139,6 @@ engines:
     disabled: false
     timeout: 8.0
     weight: 1.5
-
-  - name: brave.videos
-    disabled: false
-    timeout: 8.0
-    weight: 1.2
 
 outgoing:
   request_timeout: 8.0
