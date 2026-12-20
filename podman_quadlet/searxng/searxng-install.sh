@@ -99,11 +99,6 @@ engines:
     timeout: 5.0
     weight: 1.3
 
-  - name: duckduckgo
-    disabled: false
-    timeout: 5.0
-    weight: 1.2
-
   - name: bing images
     disabled: false
     timeout: 8.0
